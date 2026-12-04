@@ -72,10 +72,11 @@ export async function mountHibikiAvatar(host, options = {}) {
 
   // view: chat is always bust-up; otherwise the remembered or the first view
   let view = o.chat ? 'bust' : (o.rememberView && storage.get(o.rememberView)) || o.view;
-  if (!(view in json.views)) view = 'bust';
+  if (!Object.hasOwn(json.views, view)) view = 'bust';
   let button = null, cornerKey = '';
   const setView = v => {
     if (o.chat) v = 'bust';
+    if (!Object.hasOwn(json.views, v)) return false;
     view = v; renderer.setView(v); cornerKey = '';
     if (button) { const next = v === 'full' ? 'bust' : 'full'; button.textContent = LABEL[v === 'full' ? 'full' : 'bust']; button.dataset.next = next; button.setAttribute('aria-label', (next === 'full' ? '全身' : 'バストアップ') + 'に切り替える'); }
     if (!o.chat && o.rememberView) storage.set(o.rememberView, v);
@@ -114,23 +115,23 @@ export async function mountHibikiAvatar(host, options = {}) {
   // setState(state, options) and the window events aifate:companion-state
   // ({state, options}) and aifate:companion-chat-lifecycle ({phase, anchor,
   // emotion}). Unknown states and values are ignored.
-  let timers = [], activeSince = 0;
+  let timers = [], activeSince = null;
   const clearTimers = () => { timers = []; };
   const later = (ms, fn) => timers.push({ at: clock + ms, fn });
   const runTimers = () => { for (const t of timers.filter(t => clock >= t.at)) { timers.splice(timers.indexOf(t), 1); t.fn(); } };
   const setState = (state, options) => perf.setState(state, options || {});
   const chatLifecycle = ({ phase, emotion = 'speaking' } = {}) => {
-    if (phase === 'close' || phase === 'dismiss') { clearTimers(); activeSince = 0; setState('idle', { duration: 0 }); return; }
-    if (phase === 'thinking' || phase === 'speaking') { clearTimers(); if (!activeSince) activeSince = clock; setState(phase, { duration: 0 }); return; }
+    if (phase === 'close' || phase === 'dismiss') { clearTimers(); activeSince = null; setState('idle', { duration: 0 }); return; }
+    if (phase === 'thinking' || phase === 'speaking') { clearTimers(); if (activeSince === null) activeSince = clock; setState(phase, { duration: 0 }); return; }
     if (phase === 'complete') {
-      if (!activeSince) activeSince = clock;
+      if (activeSince === null) activeSince = clock;
       // happy / concern / notify are shown, anything else stays speaking; at
       // least 2 s of presence from the first placement, then idle
       const finalState = ['happy', 'concern', 'notify'].includes(emotion) ? emotion : 'speaking';
       const settle = Math.max(800, 2000 - (clock - activeSince));
       clearTimers();
       later(80, () => setState(finalState, { duration: 0 }));
-      later(settle, () => { activeSince = 0; setState('idle', { duration: 0 }); });
+      later(settle, () => { activeSince = null; setState('idle', { duration: 0 }); });
     }
   };
   const onStateEvent = e => setState(e.detail?.state, e.detail?.options);
@@ -197,7 +198,7 @@ export async function mountHibikiAvatar(host, options = {}) {
     chatLifecycle,
     getSnapshot: () => perf.snapshot(),
     // advance by a fixed time and draw (with autoplay: false, for tests and recordings)
-    step(dt) { tick(dt); renderer.app.render(); },
+    step(dt) { if (!Number.isFinite(dt) || dt < 0) return false; tick(dt); renderer.app.render(); },
     setScrollFade(cfg) { Object.assign(o.scrollFade, cfg); local.textContent = `:where([data-hv3="${id}"]){--hv3-scroll-opacity:${+o.scrollFade.opacity}}`; if (!o.scrollFade.enabled) host.classList.remove('hv3-scrolling'); },
     setViewToggle(show) { if (button) { button.hidden = !show; cornerKey = ''; } },
     destroy() {

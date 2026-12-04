@@ -202,7 +202,7 @@ export class MotionController {
   // turn toward the screen centre from there
   setMotionSize(v, calm = false) { this.size = clamp(v, 0, 1); this.calm = calm; }
   setFacing(f) { this.facing = clamp(f, -1, 1); }
-  lookAt(x, y, hold = 1.5) { this.look.x = clamp(x, -1, 1); this.look.y = clamp(y, -1, 1); this.look.until = this.t + hold; }
+  lookAt(x, y, hold = 1.5) { if (!Number.isFinite(x) || !Number.isFinite(y) || !Number.isFinite(hold) || hold < 0) return; this.look.x = clamp(x, -1, 1); this.look.y = clamp(y, -1, 1); this.look.until = this.t + hold; }
   setExpression(name) { if (EXPRESSIONS[name]) this.expression = name; }
   // V2 states and emotions (emotion.js Performance). When set, it decides the
   // face, the body's emotional posture and the speaking flag.
